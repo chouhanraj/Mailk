@@ -1,0 +1,52 @@
+{
+  "rules": {
+    "dairies": {
+      "$ownerUid": {
+        "profile": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && auth.uid === $ownerUid"
+        },
+        "staff": {
+          ".read": "auth != null && auth.uid === $ownerUid",
+          ".write": "auth != null && auth.uid === $ownerUid",
+          "$staffUid": {
+            ".read": "auth != null && (auth.uid === $ownerUid || auth.uid === $staffUid)"
+          }
+        },
+        "customers": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && auth.uid === $ownerUid",
+          "$customerId": {
+            ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true || data.child('linkedAuthUid').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['name', 'phone', 'active']) && newData.child('name').isString() && newData.child('phone').isString() && newData.child('active').isBoolean()"
+          }
+        },
+        "rates": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && auth.uid === $ownerUid",
+          "$dateKey": {
+            ".validate": "newData.hasChildren(['ratePerLiter']) && newData.child('ratePerLiter').isNumber() && newData.child('ratePerLiter').val() > 0 && newData.child('ratePerLiter').val() <= 1000"
+          }
+        },
+        "entries": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true)",
+          ".indexOn": ["customerId", "dateKey", "monthKey"],
+          "$entryId": {
+            ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true || root.child('dairies').child($ownerUid).child('customers').child(data.child('customerId').val()).child('linkedAuthUid').val() === auth.uid)",
+            ".write": "auth != null && (auth.uid === $ownerUid || (root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true && newData.exists()))",
+            ".validate": "newData.hasChildren(['customerId', 'dateKey', 'monthKey', 'shift', 'liters', 'ratePerLiter', 'amount']) && newData.child('liters').isNumber() && newData.child('liters').val() >= 0 && newData.child('ratePerLiter').isNumber() && newData.child('ratePerLiter').val() > 0 && newData.child('amount').isNumber() && newData.child('amount').val() >= 0"
+          }
+        },
+        "payments": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true)",
+          ".indexOn": ["customerId", "monthKey", "dateKey"],
+          "$paymentId": {
+            ".read": "auth != null && (auth.uid === $ownerUid || root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true || root.child('dairies').child($ownerUid).child('customers').child(data.child('customerId').val()).child('linkedAuthUid').val() === auth.uid)",
+            ".write": "auth != null && (auth.uid === $ownerUid || (root.child('dairies').child($ownerUid).child('staff').child(auth.uid).child('active').val() === true && !data.exists() && newData.exists()))",
+            ".validate": "newData.hasChildren(['customerId', 'amount', 'method', 'dateKey', 'monthKey']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && (newData.child('method').val() === 'CASH' || newData.child('method').val() === 'UPI' || newData.child('method').val() === 'BANK_TRANSFER' || newData.child('method').val() === 'OTHER')"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidMonthKey(monthKey) {
+      return monthKey is string && monthKey.size() == 7 && monthKey.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidDairySettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.dairyName is string && data.dairyName.size() >= 1 && data.dairyName.size() <= 80 &&
+        data.ownerName is string && data.ownerName.size() <= 80 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.upiId is string && data.upiId.size() <= 80 &&
+        data.defaultRate is number && data.defaultRate > 0 && data.defaultRate <= 1000 &&
+        data.rateMode is string && data.rateMode in ['BOTH', 'FIXED', 'DAILY'] &&
+        data.entryMode is string && data.entryMode in ['BOTH', 'MORNING', 'EVENING'] &&
+        data.languageMode is string && data.languageMode in ['BOTH', 'HI', 'EN'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.address is string && data.address.size() <= 200 &&
+        data.defaultMorningLiters is number && data.defaultMorningLiters >= 0 && data.defaultMorningLiters <= 200 &&
+        data.defaultEveningLiters is number && data.defaultEveningLiters >= 0 && data.defaultEveningLiters <= 200 &&
+        (!('customRatePerLiter' in data) || (data.customRatePerLiter is number && data.customRatePerLiter > 0 && data.customRatePerLiter <= 1000)) &&
+        (!('customerCode' in data) || (data.customerCode is string && data.customerCode.size() <= 30)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+        (!('joiningDate' in data) || isValidDateKey(data.joiningDate)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDailyRate(data, userId, dateKey) {
+      return data.userId is string && data.userId == userId &&
+        isValidDateKey(data.dateKey) && data.dateKey == dateKey &&
+        data.ratePerLiter is number && data.ratePerLiter > 0 && data.ratePerLiter <= 1000 &&
+        (!('morningRate' in data) || (data.morningRate is number && data.morningRate > 0 && data.morningRate <= 1000)) &&
+        (!('eveningRate' in data) || (data.eveningRate is number && data.eveningRate > 0 && data.eveningRate <= 1000)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 120)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMilkEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        isValidDateKey(data.dateKey) &&
+        isValidMonthKey(data.monthKey) &&
+        data.shift is string && data.shift in ['MORNING', 'EVENING'] &&
+        data.liters is number && data.liters >= 0 && data.liters <= 500 &&
+        data.ratePerLiter is number && data.ratePerLiter > 0 && data.ratePerLiter <= 1000 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 500000 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 120)) &&
+        (!('edited' in data) || data.edited is bool) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPayment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        data.method is string && data.method in ['CASH', 'UPI', 'BANK_TRANSFER', 'ONLINE', 'OTHER'] &&
+        isValidDateKey(data.dateKey) &&
+        isValidMonthKey(data.monthKey) &&
+        (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 80)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 160)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && settingId == 'dairy';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && settingId == 'dairy' &&
+          incoming().keys().hasAll(['userId', 'dairyName', 'ownerName', 'phone', 'upiId', 'defaultRate', 'rateMode', 'entryMode', 'languageMode', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'dairyName', 'ownerName', 'phone', 'upiId', 'defaultRate', 'rateMode', 'entryMode', 'languageMode', 'createdAt', 'updatedAt']) &&
+          isValidDairySettings(incoming(), userId);
+        allow update: if isOwner(userId) && settingId == 'dairy' &&
+          isValidDairySettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['dairyName', 'ownerName', 'phone', 'upiId', 'defaultRate', 'rateMode', 'entryMode', 'languageMode', 'updatedAt']);
+        allow delete: if isOwner(userId) && settingId == 'dairy';
+      }
+
+      match /customers/{customerId} {
+        allow get: if isOwner(userId) && isValidId(customerId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(customerId) &&
+          incoming().keys().hasAll(['userId', 'name', 'phone', 'address', 'defaultMorningLiters', 'defaultEveningLiters', 'active', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'phone', 'address', 'defaultMorningLiters', 'defaultEveningLiters', 'customRatePerLiter', 'customerCode', 'email', 'joiningDate', 'notes', 'active', 'createdAt', 'updatedAt']) &&
+          isValidCustomer(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(customerId) &&
+          isValidCustomer(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'defaultMorningLiters', 'defaultEveningLiters', 'customRatePerLiter', 'customerCode', 'email', 'joiningDate', 'notes', 'active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(customerId);
+      }
+
+      match /dailyRates/{dateKey} {
+        allow get: if isOwner(userId) && isValidDateKey(dateKey);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidDateKey(dateKey) &&
+          incoming().keys().hasAll(['userId', 'dateKey', 'ratePerLiter', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'dateKey', 'ratePerLiter', 'morningRate', 'eveningRate', 'note', 'createdAt', 'updatedAt']) &&
+          isValidDailyRate(incoming(), userId, dateKey);
+        allow update: if isOwner(userId) && isValidDateKey(dateKey) &&
+          isValidDailyRate(incoming(), userId, dateKey) &&
+          incoming().userId == existing().userId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['ratePerLiter', 'morningRate', 'eveningRate', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidDateKey(dateKey);
+      }
+
+      match /entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(entryId) &&
+          incoming().keys().hasAll(['userId', 'customerId', 'customerName', 'dateKey', 'monthKey', 'shift', 'liters', 'ratePerLiter', 'amount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'customerId', 'customerName', 'dateKey', 'monthKey', 'shift', 'liters', 'ratePerLiter', 'amount', 'note', 'edited', 'createdAt', 'updatedAt']) &&
+          isValidMilkEntry(incoming(), userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
+        allow update: if isOwner(userId) && isValidId(entryId) &&
+          isValidMilkEntry(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().customerId == existing().customerId &&
+          incoming().dateKey == existing().dateKey &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().shift == existing().shift &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'liters', 'ratePerLiter', 'amount', 'note', 'edited', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(paymentId) &&
+          incoming().keys().hasAll(['userId', 'customerId', 'customerName', 'amount', 'method', 'dateKey', 'monthKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'customerId', 'customerName', 'amount', 'method', 'dateKey', 'monthKey', 'referenceId', 'note', 'createdAt', 'updatedAt']) &&
+          isValidPayment(incoming(), userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId));
+        allow update: if isOwner(userId) && isValidId(paymentId) &&
+          isValidPayment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().customerId == existing().customerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'amount', 'method', 'dateKey', 'monthKey', 'referenceId', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+    }
+  }
+}

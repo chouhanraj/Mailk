@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "DairySettings": {
+      "title": "Dairy Settings",
+      "description": "Per-user dairy configuration including default rate, shifts, language preference, and UPI ID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "dairyName": { "type": "string", "description": "Name of the milk dairy shown on bills and invoices." },
+        "ownerName": { "type": "string", "description": "Dairy owner name." },
+        "phone": { "type": "string", "description": "Owner contact phone number." },
+        "upiId": { "type": "string", "description": "Optional UPI ID included in monthly WhatsApp and PDF bills." },
+        "defaultRate": { "type": "number", "description": "Default fixed rate per liter in INR." },
+        "rateMode": { "type": "string", "enum": ["BOTH", "FIXED", "DAILY"], "description": "Rate strategy preference." },
+        "entryMode": { "type": "string", "enum": ["BOTH", "MORNING", "EVENING"], "description": "Active daily milk entry shifts." },
+        "languageMode": { "type": "string", "enum": ["BOTH", "HI", "EN"], "description": "App and bill display language." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "dairyName", "ownerName", "phone", "upiId", "defaultRate", "rateMode", "entryMode", "languageMode", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Milk dairy customer profile and default daily milk quantities.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "customerCode": { "type": "string", "description": "Unique display ID such as ML-1001." },
+        "name": { "type": "string", "description": "Customer full name." },
+        "phone": { "type": "string", "description": "Customer mobile number for WhatsApp bills." },
+        "email": { "type": "string", "description": "Optional customer email address." },
+        "address": { "type": "string", "description": "Customer delivery address." },
+        "joiningDate": { "type": "string", "description": "Joining date formatted as YYYY-MM-DD." },
+        "notes": { "type": "string", "description": "Optional customer notes." },
+        "defaultMorningLiters": { "type": "number", "description": "Default morning milk quantity in liters." },
+        "defaultEveningLiters": { "type": "number", "description": "Default evening milk quantity in liters." },
+        "customRatePerLiter": { "type": "number", "description": "Optional customer-specific milk rate per liter." },
+        "active": { "type": "boolean", "description": "Whether the customer receives active deliveries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "name", "phone", "address", "defaultMorningLiters", "defaultEveningLiters", "active", "createdAt", "updatedAt"]
+    },
+    "DailyRate": {
+      "title": "Daily Rate",
+      "description": "Date-specific milk rate override with optional morning/evening overrides that never alter historical entries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "dateKey": { "type": "string", "description": "Date identifier formatted as YYYY-MM-DD." },
+        "ratePerLiter": { "type": "number", "description": "Standard rate per liter in INR for this date." },
+        "morningRate": { "type": "number", "description": "Optional morning session rate override." },
+        "eveningRate": { "type": "number", "description": "Optional evening session rate override." },
+        "note": { "type": "string", "description": "Optional note explaining the rate change." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "dateKey", "ratePerLiter", "createdAt", "updatedAt"]
+    },
+    "MilkEntry": {
+      "title": "Milk Entry",
+      "description": "Daily morning or evening milk delivery record storing locked historical rate and amount.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "customerId": { "type": "string", "description": "Referenced Customer document ID." },
+        "customerName": { "type": "string", "description": "Denormalized customer name." },
+        "dateKey": { "type": "string", "description": "Delivery date formatted as YYYY-MM-DD." },
+        "monthKey": { "type": "string", "description": "Billing month formatted as YYYY-MM." },
+        "shift": { "type": "string", "enum": ["MORNING", "EVENING"], "description": "Delivery shift." },
+        "liters": { "type": "number", "description": "Delivered milk quantity in liters." },
+        "ratePerLiter": { "type": "number", "description": "Immutable/locked rate snapshot at entry time." },
+        "amount": { "type": "number", "description": "Total INR amount (liters * ratePerLiter)." },
+        "note": { "type": "string", "description": "Optional entry note." },
+        "edited": { "type": "boolean", "description": "Audit flag indicating entry was modified after initial creation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "customerId", "customerName", "dateKey", "monthKey", "shift", "liters", "ratePerLiter", "amount", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Payment received from a customer via Cash, UPI, Bank Transfer, Online, or Other.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "customerId": { "type": "string", "description": "Referenced Customer document ID." },
+        "customerName": { "type": "string", "description": "Denormalized customer name." },
+        "amount": { "type": "number", "description": "Payment amount received in INR." },
+        "method": { "type": "string", "enum": ["CASH", "UPI", "BANK_TRANSFER", "ONLINE", "OTHER"], "description": "Payment mode." },
+        "dateKey": { "type": "string", "description": "Payment date formatted as YYYY-MM-DD." },
+        "monthKey": { "type": "string", "description": "Billing month formatted as YYYY-MM." },
+        "referenceId": { "type": "string", "description": "Optional transaction reference or UTR number." },
+        "note": { "type": "string", "description": "Optional payment note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "customerId", "customerName", "amount", "method", "dateKey", "monthKey", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/DairySettings" },
+      "description": "Dairy owner preferences and default billing settings (doc ID: 'dairy')."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Dairy customer directory belonging to the authenticated owner."
+    },
+    "/users/{userId}/dailyRates/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyRate" },
+      "description": "Daily milk rate overrides keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/MilkEntry" },
+      "description": "Daily morning and evening milk entries keyed by YYYY-MM-DD_SHIFT_customerId."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Customer payment records."
+    }
+  }
+}

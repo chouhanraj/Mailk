@@ -1,0 +1,6 @@
+{
+  "name": "Milk Ledger",
+  "description": "Ad-free online milk dairy management app for daily morning/evening entries, customer ledgers, flexible daily rates, payment tracking, PDF monthly invoices, and WhatsApp bill sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
